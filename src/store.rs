@@ -12,63 +12,19 @@ const ID_ALPHABET: &[u8] = b"0123456789abcdefghjkmnpqrstvwxyz";
 
 /// Base directory for all notes: $SIDENOTE_HOME, else $XDG_DATA_HOME/sidenote, else ~/.local/share/sidenote.
 pub fn data_home() -> PathBuf {
-    if let Some(p) = std::env::var_os("SIDENOTE_HOME") {
-        return PathBuf::from(p);
-    }
-    let base = std::env::var_os("XDG_DATA_HOME")
+    std::env::var_os("SIDENOTE_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let home = std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("."));
-            home.join(".local/share")
-        });
-    base.join("sidenote")
-}
-
-fn git(cwd: &Path, args: &[&str]) -> Option<PathBuf> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(cwd)
-        .args(args)
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let s = String::from_utf8(out.stdout).ok()?;
-    let s = s.trim();
-    (!s.is_empty()).then(|| PathBuf::from(s))
+        .unwrap_or_else(|| herdr_kit::scope::data_home().join("sidenote"))
 }
 
 /// The project a directory belongs to: the main checkout of its git repo (so linked
 /// worktrees share notes with it), else the directory itself.
 pub fn resolve_root(cwd: &Path) -> PathBuf {
-    if let Some(common) = git(
-        cwd,
-        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    ) && common.file_name().is_some_and(|n| n == ".git")
-        && let Some(parent) = common.parent()
-    {
-        return parent.to_path_buf();
-    }
-    if let Some(top) = git(cwd, &["rev-parse", "--show-toplevel"]) {
-        return top;
-    }
-    cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf())
+    herdr_kit::scope::project_root(cwd)
 }
 
 fn encode(root: &Path) -> String {
-    root.to_string_lossy()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '.' || c == '_' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect()
+    herdr_kit::scope::legacy_encode(root)
 }
 
 pub struct Project {
